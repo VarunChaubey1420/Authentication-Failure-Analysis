@@ -1,0 +1,61 @@
+.stApp {
+  background-color: #0b1120;
+  color: #e5e7eb;
+}
+
+[data-testid="stSidebar"] {
+  background-color: #111827;
+  border-right: 1px solid #1f2937;
+}
+
+[data-testid="stMetric"] {
+  background: linear-gradient(145deg, #111827, #172033);
+  border: 1px solid #263244;
+  padding: 20px;
+  border-radius: 12px;
+}
+
+[data-testid="stMetricLabel"] {
+  color: #94a3b8;
+}
+
+[data-testid="stMetricValue"] {
+  color: #38bdf8;
+}
+
+div[data-testid="stDataFrame"] {
+  border: 1px solid #263244;
+  border-radius: 10px;
+}
+
+.stButton button {
+  background-color: #0ea5e9;
+  color: white;
+  border-radius: 8px;
+  border: none;
+}
+
+.stButton button:hover {
+  background-color: #0284c7;
+  color: white;
+}
+
+h1,
+h2,
+h3 {
+  color: #f8fafc;
+}
+
+hr {
+  border-color: #263244;
+}
+
+.stSelectbox,
+.stMultiSelect,
+.stTextInput {
+  border-radius: 8px;
+}
+
+div[data-testid="stAlert"] {
+  border-radius: 10px;
+}

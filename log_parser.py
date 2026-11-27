@@ -1,7 +1,6 @@
 import pandas as pd
 from pathlib import Path
 
-
 REQUIRED_COLUMNS = [
     "timestamp",
     "username",
@@ -10,18 +9,11 @@ REQUIRED_COLUMNS = [
     "status"
 ]
 
-
-def load_logs(file_path):
-    """
-    Load authentication logs from a CSV file.
-    """
-
-    file_path = Path(file_path)
-
-    if not file_path.exists():
-        raise FileNotFoundError(f"Log file not found: {file_path}")
-
-    df = pd.read_csv(file_path)
+def load_logs(file_source):
+    if isinstance(file_source, (str, Path)):
+        df = pd.read_csv(file_source)
+    else:
+        df = pd.read_csv(file_source)
 
     missing_columns = [
         column for column in REQUIRED_COLUMNS
@@ -29,9 +21,7 @@ def load_logs(file_path):
     ]
 
     if missing_columns:
-        raise ValueError(
-            f"Missing required columns: {missing_columns}"
-        )
+        raise ValueError(f"Missing required columns: {missing_columns}")
 
     df["timestamp"] = pd.to_datetime(
         df["timestamp"],

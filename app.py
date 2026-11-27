@@ -1,160 +1,273 @@
 import streamlit as st
 import pandas as pd
-import plotly.express as px
+import matplotlib.pyplot as plt
 
 from log_parser import load_logs
 from detector import analyze_logs
 from report_generator import generate_summary
 from recommendation_engine import get_recommendation
 
+
 st.set_page_config(
     page_title="AuthGuard | Security Monitor",
-    page_icon="🔐",
+    page_icon="🛡️",
     layout="wide"
 )
 
-st.sidebar.title("🔐 AuthGuard")
-st.sidebar.caption("Authentication Security Monitor")
+st.markdown("""
+<style>
+[data-testid="stAppViewContainer"] {
+    background-color: #0b1120;
+}
+
+[data-testid="stSidebar"] {
+    background-color: #111827;
+    border-right: 1px solid #263247;
+}
+
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+}
+
+h1, h2, h3 {
+    color: #e5e7eb;
+}
+
+p, label, span {
+    color: #cbd5e1;
+}
+
+.metric-card {
+    background: linear-gradient(135deg, #172033, #111827);
+    padding: 22px;
+    border-radius: 15px;
+    border: 1px solid #273449;
+}
+
+.metric-title {
+    color: #94a3b8;
+    font-size: 14px;
+}
+
+.metric-value {
+    color: #38bdf8;
+    font-size: 32px;
+    font-weight: bold;
+}
+
+.section-card {
+    background-color: #111827;
+    padding: 20px;
+    border-radius: 15px;
+    border: 1px solid #263247;
+}
+
+div[data-testid="stMetric"] {
+    background-color: #111827;
+    border: 1px solid #263247;
+    padding: 15px;
+    border-radius: 12px;
+}
+
+div[data-testid="stMetricValue"] {
+    color: #38bdf8;
+}
+
+.stButton button {
+    border-radius: 10px;
+}
+
+hr {
+    border-color: #263247;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+
+def metric_card(title, value):
+    st.markdown(
+        f"""
+        <div class="metric-card">
+            <div class="metric-title">{title}</div>
+            <div class="metric-value">{value}</div>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+
+def create_chart():
+    plt.rcParams.update({
+        "text.color": "#e5e7eb",
+        "axes.labelcolor": "#e5e7eb",
+        "xtick.color": "#cbd5e1",
+        "ytick.color": "#cbd5e1"
+    })
+
+
+st.sidebar.markdown("""
+# 🛡️ AuthGuard
+
+### Authentication Security Monitor
+""")
+
 st.sidebar.divider()
 
 page = st.sidebar.radio(
     "Navigation",
-    ["Overview", "Security Alerts", "IP Investigation", "Event Logs", "Reports"]
+    [
+        "Overview",
+        "Security Alerts",
+        "IP Investigation",
+        "Event Logs",
+        "Reports"
+    ]
 )
 
-uploaded_file = st.sidebar.file_uploader("Upload Log CSV", type=["csv"])
+st.sidebar.divider()
 
-if uploaded_file is not None:
-    logs = pd.read_csv(uploaded_file)
+uploaded_file = st.sidebar.file_uploader(
+    "Upload Authentication Logs",
+    type=["csv"]
+)
 
-    required_columns = [
-        "timestamp",
-        "username",
-        "ip_address",
-        "event_type",
-        "status"
-    ]
+st.sidebar.caption("CSV-based security analysis")
 
-    if all(column in logs.columns for column in required_columns):
-        logs["timestamp"] = pd.to_datetime(logs["timestamp"], errors="coerce")
-        logs = logs.dropna(subset=["timestamp"])
 
-        for column in ["username", "ip_address", "event_type", "status"]:
-            logs[column] = logs[column].astype(str).str.strip()
-
-        logs["event_type"] = logs["event_type"].str.upper()
-        logs["status"] = logs["status"].str.upper()
-        logs = logs.sort_values("timestamp").reset_index(drop=True)
-    else:
-        st.error("Invalid CSV format.")
-        st.stop()
+if uploaded_file:
+    logs = load_logs(uploaded_file)
 else:
     logs = load_logs("data/sample_logs.csv")
 
+
+if logs is None or logs.empty:
+    st.error("No valid log records found.")
+    st.stop()
+
+
 alerts = analyze_logs(logs)
 
-failed_logs = logs[
-    (logs["event_type"] == "LOGIN") &
-    (logs["status"] == "FAILED")
-]
 
-successful_logs = logs[
-    (logs["event_type"] == "LOGIN") &
-    (logs["status"] == "SUCCESS")
-]
+total_logs = len(logs)
+failed_logins = len(logs[logs["status"] == "FAILED"])
+successful_logins = len(logs[logs["status"] == "SUCCESS"])
+lockouts = len(logs[logs["status"] == "LOCKED"])
+total_alerts = len(alerts)
 
-lockout_logs = logs[logs["event_type"] == "ACCOUNT_LOCKED"]
 
 if page == "Overview":
 
-    st.title("AuthGuard Security Dashboard")
+    st.title("🛡️ AuthGuard Security Dashboard")
     st.caption("Authentication Failure & Account-Lockout Analysis")
 
     st.divider()
 
     col1, col2, col3, col4 = st.columns(4)
 
-    col1.metric("Total Log Entries", len(logs))
-    col2.metric("Failed Logins", len(logs[logs["status"] == "FAILED"]))
-    col3.metric("Successful Logins", len(logs[logs["status"] == "SUCCESS"]))
-    col4.metric("Security Alerts", len(alerts))
+    with col1:
+        metric_card("Total Log Entries", total_logs)
+
+    with col2:
+        metric_card("Failed Logins", failed_logins)
+
+    with col3:
+        metric_card("Successful Logins", successful_logins)
+
+    with col4:
+        metric_card("Security Alerts", total_alerts)
 
     st.divider()
 
     col1, col2 = st.columns(2)
 
     with col1:
+
         st.subheader("Alert Severity Distribution")
 
         if not alerts.empty:
+
             severity_counts = alerts["severity"].value_counts()
-            st.plotly_chart(
-                px.pie(
-                    severity_counts,
-                    values=severity_counts.values,
-                    names=severity_counts.index,
-                    hole=0.45
-                ),
-                use_container_width=True
+
+            fig, ax = plt.subplots()
+
+            ax.pie(
+                severity_counts,
+                labels=severity_counts.index,
+                autopct="%1.1f%%",
+                startangle=90
             )
+
+            ax.set_title("Severity Distribution")
+
+            st.pyplot(fig)
+
         else:
-            st.info("No alerts detected.")
+            st.info("No alerts available.")
 
     with col2:
+
         st.subheader("Authentication Status")
 
         status_counts = logs["status"].value_counts()
 
-        st.plotly_chart(
-            px.bar(
-                status_counts,
-                x=status_counts.index,
-                y=status_counts.values,
-                labels={"x": "Status", "y": "Count"}
-            ),
-            use_container_width=True
+        fig, ax = plt.subplots()
+
+        status_counts.plot(
+            kind="bar",
+            ax=ax
         )
+
+        ax.set_ylabel("Count")
+        ax.set_xlabel("Status")
+        ax.set_title("Authentication Events")
+
+        st.pyplot(fig)
 
     st.divider()
 
     st.subheader("Authentication Activity Timeline")
 
     timeline = logs.copy()
-    timeline["date"] = timeline["timestamp"].dt.date
 
-    daily_activity = timeline.groupby(["date", "status"]).size().reset_index(name="count")
-
-    st.plotly_chart(
-        px.line(
-            daily_activity,
-            x="date",
-            y="count",
-            color="status",
-            markers=True,
-            labels={"date": "Date", "count": "Events"}
-        ),
-        use_container_width=True
+    timeline["timestamp"] = pd.to_datetime(
+        timeline["timestamp"]
     )
+
+    timeline = timeline.set_index("timestamp")
+
+    timeline_counts = timeline.resample("min").size()
+
+    st.line_chart(timeline_counts)
 
     st.divider()
 
     st.subheader("Recent Security Alerts")
 
     if not alerts.empty:
+
         st.dataframe(
-            alerts.sort_values(by="risk_score", ascending=False).head(5),
-            use_container_width=True
+            alerts.head(10),
+            use_container_width=True,
+            hide_index=True
         )
+
     else:
-        st.success("No security alerts detected.")
-        
+        st.success("No suspicious activity detected.")
+
+
 elif page == "Security Alerts":
 
-    st.title("Security Alerts")
+    st.title("🚨 Security Alerts")
+    st.caption("Review, filter and investigate detected authentication threats.")
 
     if alerts.empty:
+
         st.success("No suspicious activity detected.")
+
     else:
+
         severity_filter = st.multiselect(
             "Severity",
             alerts["severity"].unique().tolist(),
@@ -172,7 +285,11 @@ elif page == "Security Alerts":
             alerts["alert_type"].isin(type_filter)
         ]
 
-        st.dataframe(filtered_alerts, use_container_width=True)
+        st.dataframe(
+            filtered_alerts,
+            use_container_width=True,
+            hide_index=True
+        )
 
         st.metric("Total Alerts", len(filtered_alerts))
 
@@ -181,6 +298,7 @@ elif page == "Security Alerts":
         st.subheader("Alert Investigation")
 
         if not filtered_alerts.empty:
+
             selected_alert_index = st.selectbox(
                 "Select an alert",
                 filtered_alerts.index.tolist(),
@@ -193,12 +311,29 @@ elif page == "Security Alerts":
 
             selected_alert = filtered_alerts.loc[selected_alert_index]
 
+            col1, col2, col3 = st.columns(3)
+
+            with col1:
+                st.metric(
+                    "Severity",
+                    selected_alert["severity"]
+                )
+
+            with col2:
+                st.metric(
+                    "Risk Score",
+                    selected_alert["risk_score"]
+                )
+
+            with col3:
+                st.metric(
+                    "Attempts",
+                    selected_alert["attempts"]
+                )
+
             st.write(f"**Alert Type:** {selected_alert['alert_type']}")
-            st.write(f"**Severity:** {selected_alert['severity']}")
             st.write(f"**Username:** {selected_alert['username']}")
             st.write(f"**IP Address:** {selected_alert['ip_address']}")
-            st.write(f"**Attempts:** {selected_alert['attempts']}")
-            st.write(f"**Risk Score:** {selected_alert['risk_score']}")
             st.write(f"**Description:** {selected_alert['description']}")
 
             st.divider()
@@ -215,49 +350,71 @@ elif page == "Security Alerts":
             for recommendation in recommendations:
                 st.markdown(f"- {recommendation}")
 
+
 elif page == "IP Investigation":
 
-    st.title("IP Investigation")
+    st.title("🌐 IP Investigation")
+    st.caption("Investigate authentication activity associated with an IP address.")
+
+    ip_addresses = logs["ip_address"].unique().tolist()
 
     selected_ip = st.selectbox(
         "Select IP Address",
-        logs["ip_address"].unique().tolist()
+        ip_addresses
     )
 
-    ip_logs = logs[logs["ip_address"] == selected_ip]
+    ip_logs = logs[
+        logs["ip_address"] == selected_ip
+    ]
 
-    ip_failed = len(ip_logs[(ip_logs["event_type"] == "LOGIN") & (ip_logs["status"] == "FAILED")])
-    ip_success = len(ip_logs[(ip_logs["event_type"] == "LOGIN") & (ip_logs["status"] == "SUCCESS")])
-    ip_lockouts = len(ip_logs[ip_logs["event_type"] == "ACCOUNT_LOCKED"])
+    failed = len(
+        ip_logs[ip_logs["status"] == "FAILED"]
+    )
+
+    successful = len(
+        ip_logs[ip_logs["status"] == "SUCCESS"]
+    )
+
+    locked = len(
+        ip_logs[ip_logs["status"] == "LOCKED"]
+    )
 
     col1, col2, col3 = st.columns(3)
 
-    col1.metric("Failed Attempts", ip_failed)
-    col2.metric("Successful Attempts", ip_success)
-    col3.metric("Lockout Events", ip_lockouts)
+    with col1:
+        metric_card("Failed Attempts", failed)
+
+    with col2:
+        metric_card("Successful Attempts", successful)
+
+    with col3:
+        metric_card("Lockout Events", locked)
 
     st.divider()
 
     st.subheader("IP Activity")
 
-    st.dataframe(ip_logs, use_container_width=True)
+    st.dataframe(
+        ip_logs,
+        use_container_width=True,
+        hide_index=True
+    )
 
     st.divider()
 
-    fig = px.scatter(
-        ip_logs,
-        x="timestamp",
-        y="username",
-        color="status",
-        hover_data=["event_type"],
-        title=f"Activity for {selected_ip}"
-    )
+    st.subheader(f"Activity for {selected_ip}")
 
-    st.plotly_chart(fig, use_container_width=True)
+    if not ip_logs.empty:
+
+        activity_counts = ip_logs["status"].value_counts()
+
+        st.bar_chart(activity_counts)
+
 
 elif page == "Event Logs":
 
-    st.title("Authentication Event Logs")
+    st.title("📋 Authentication Event Logs")
+    st.caption("Search and filter authentication records.")
 
     status_filter = st.multiselect(
         "Filter Status",
@@ -276,17 +433,36 @@ elif page == "Event Logs":
         logs["username"].isin(username_filter)
     ]
 
-    st.dataframe(filtered_logs, use_container_width=True)
+    st.dataframe(
+        filtered_logs,
+        use_container_width=True,
+        hide_index=True
+    )
 
-    st.metric("Displayed Events", len(filtered_logs))
+    st.metric(
+        "Displayed Events",
+        len(filtered_logs)
+    )
+
+    st.download_button(
+        "Download Filtered Logs",
+        filtered_logs.to_csv(index=False),
+        file_name="filtered_authentication_logs.csv",
+        mime="text/csv"
+    )
+
 
 elif page == "Reports":
 
-    st.title("Security Reports")
+    st.title("📑 Security Reports")
+    st.caption("Summary of authentication activity and security findings.")
 
     st.subheader("Automated Threat Summary")
 
-    summary = generate_summary(logs, alerts)
+    summary = generate_summary(
+        logs,
+        alerts
+    )
 
     st.text_area(
         "Analyst Summary",
@@ -297,60 +473,74 @@ elif page == "Reports":
     st.download_button(
         "Download Threat Summary",
         summary,
-        "threat_summary.txt",
-        "text/plain"
+        file_name="threat_summary.txt"
     )
 
     st.divider()
 
     st.subheader("Alert Report")
 
-    if alerts.empty:
-        st.info("No alerts available.")
-    else:
-        st.dataframe(alerts, use_container_width=True)
+    if not alerts.empty:
 
-        alert_csv = alerts.to_csv(index=False).encode("utf-8")
+        st.dataframe(
+            alerts,
+            use_container_width=True,
+            hide_index=True
+        )
 
         st.download_button(
-            "Download Alerts Report",
-            alert_csv,
-            "security_alerts.csv",
-            "text/csv"
+            "Download Alert Report",
+            alerts.to_csv(index=False),
+            file_name="security_alerts.csv",
+            mime="text/csv"
         )
+
+    else:
+        st.success("No alerts to report.")
 
     st.divider()
 
-    st.subheader("Full Log Report")
+    st.subheader("Authentication Log Report")
 
-    log_csv = logs.to_csv(index=False).encode("utf-8")
+    st.dataframe(
+        logs,
+        use_container_width=True,
+        hide_index=True
+    )
 
     st.download_button(
         "Download Authentication Logs",
-        log_csv,
-        "authentication_logs.csv",
-        "text/csv"
+        logs.to_csv(index=False),
+        file_name="authentication_logs.csv",
+        mime="text/csv"
     )
 
     st.divider()
 
-    summary_data = pd.DataFrame({
-        "Metric": [
-            "Total Events",
-            "Failed Logins",
-            "Successful Logins",
-            "Account Lockouts",
-            "Total Alerts"
-        ],
-        "Value": [
-            len(logs),
-            len(failed_logs),
-            len(successful_logs),
-            len(lockout_logs),
-            len(alerts)
-        ]
-    })
+    st.subheader("Security Statistics")
 
-    st.subheader("Summary Statistics")
+    col1, col2, col3, col4 = st.columns(4)
 
-    st.dataframe(summary_data, use_container_width=True)
+    with col1:
+        st.metric("Total Events", total_logs)
+
+    with col2:
+        st.metric("Failed Logins", failed_logins)
+
+    with col3:
+        st.metric("Successful Logins", successful_logins)
+
+    with col4:
+        st.metric("Alerts", total_alerts)
+
+    if not alerts.empty:
+
+        st.subheader("Severity Breakdown")
+
+        severity_counts = alerts["severity"].value_counts()
+
+        st.dataframe(
+            severity_counts.reset_index(),
+            use_container_width=True,
+            hide_index=True
+        )
